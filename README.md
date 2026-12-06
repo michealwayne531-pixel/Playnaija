@@ -1,4 +1,4 @@
-# Playnaija
+add# Playnaija
 🎮 PlayNaija — Digital Gaming Marketplace
 
 PlayNaija is a modern digital gaming marketplace designed to make discovering, purchasing, and accessing digital gaming products simple, secure, and convenient.
