@@ -1,46 +1,44 @@
-# PlayNaija — Android Game Store
+# PlayNaija — Free Android Game Catalogue
 
-PlayNaija is a mobile-first storefront built with React, TypeScript, Tailwind, and Vite. Its API uses Express and tRPC, and its data layer uses Drizzle ORM with MySQL. The project remains on this architecture; it has not been migrated to Next.js, Supabase, or another database.
+PlayNaija is a mobile-first React, TypeScript, Tailwind, and Vite storefront with an Express/tRPC API and Drizzle ORM/MySQL data layer. This project keeps its existing architecture; it has not been rebuilt or migrated to Next.js.
 
-## Current milestone and honest status
+## Business model and current status
 
-The customer storefront includes Home, Games, Categories, category-filtered listings, product details, Shopping Cart, My Library, and Profile routes. The catalogue is database-backed and intentionally contains no games until an authorized product is entered. Admin access and category/draft-product management exist on the Manus-hosted deployment, but the admin sign-in and storage integrations depend on Manus services and have not been ported to Vercel.
+PlayNaija is intended to be completely free to customers. There are no payments, Paystack, subscriptions, premium memberships, purchase requirements, or paid downloads. Do not add payment credentials or show prices/charges. Every game that is eventually approved and published must be downloadable without payment.
 
-Telegram bot and Mini App flows were tested against the existing Manus-hosted site. They have not been moved to a Vercel URL. Do not configure the BotFather webhook or Mini App URL for Vercel until the final Vercel domain is confirmed and the integration is intentionally migrated.
+The storefront currently includes Home, Games, Categories, category-filtered listings, product details, a quote-only cart view, My Library, and Profile. Catalogue records are database-backed. The catalogue is intentionally empty until real games and distribution rights are verified; no sample products or unauthorized APKs are included.
 
-Paystack checkout, payment verification, orders, APK uploads, digital delivery, malware scanning, and customer support are not implemented. Keep purchases, real payments, and downloads disabled. Publish no game or APK without documented distribution authorization.
+Free downloads are **not yet implemented**. There is no live APK upload/delivery workflow or Vercel-compatible object-storage configuration, and no approved game file is available for testing. The existing `/admin` interface uses Manus sign-in and currently supports category management plus draft product records only. It does not yet provide the requested independent owner login, APK uploads, file scanning, product publishing, or customer download management. Customer access to library/profile data also depends on verified Telegram identity.
+
+Telegram customer identity and bot/Mini App foundations exist, but the Telegram integration has not been migrated to a Vercel domain. The bot and Mini App URL must not be changed until that domain is actually assigned and tested.
 
 ## Local development
 
-Use Node.js and pnpm 10.18.0 (the version is pinned in `package.json`). Run `pnpm install --frozen-lockfile`, then `pnpm dev` for the application. `pnpm check`, `pnpm test`, and `pnpm build` run the type check, test suite, and existing container-compatible build. Database changes are stored as additive Drizzle migrations under `drizzle/`; `pnpm db:migrate` applies checked-in migrations, while `pnpm db:push` generates and applies schema changes.
+Use Node.js and pnpm 10.18.0 (pinned in `package.json`). Run `pnpm install --frozen-lockfile`, then `pnpm dev`. `pnpm check`, `pnpm test`, and `pnpm build` run the type check, unit tests, and container-compatible build. Drizzle migrations are in `drizzle/`; `pnpm db:migrate` applies checked-in migrations. Avoid `pnpm db:push` for production because it generates schema changes.
 
 Do not commit `.env` files or credentials. `.env.example` contains variable names only.
 
 ## Vercel preparation
 
-Vercel serves the Vite output in `dist/public`. `vercel.json` selects the Vite framework, runs `pnpm install --frozen-lockfile` and `pnpm run build:static`, maps `/api/*` to one Express Node.js Function, and rewrites other client-side routes to `index.html`. The serverless handler imports the Express application without binding a persistent port; the existing local/container listener remains intact. No Next.js migration is required.
+`vercel.json` configures a Vite static build to `dist/public`, routes `/api/*` through the shared Express Node.js Function, and rewrites client-side paths to `index.html`. The function imports the Express application without starting a persistent listener; local/container startup remains separate.
 
-A production database is not configured by this repository. Before database-backed pages can be verified on Vercel, add `DATABASE_URL` as a sensitive server-side environment variable in the Vercel project. It must point to a MySQL-compatible service reachable from Vercel. Do not assume the Manus-managed database is externally reachable. After selecting and authorizing that database, run `pnpm db:migrate` once against it from a controlled environment, then verify a database-backed catalogue query. Migrations are not run automatically during every Vercel build.
+No Vercel production database or storage service is configured by this repository. Before database-backed behavior can be tested on Vercel, set a sensitive server-side `DATABASE_URL` pointing to a MySQL-compatible service reachable from Vercel, apply the additive Drizzle migrations from a controlled environment, then verify a real catalogue query. Do not assume Manus-managed database credentials or connectivity are portable.
 
-The preferred hostname is `https://playnaija.vercel.app`, but it is not secured until Vercel confirms and assigns it to the project. The project must be tested after the Git-linked Vercel deployment before it is described as live or production-ready.
+The desired hostname is `https://playnaija.vercel.app`, but it is not secured until Vercel confirms and assigns it. Do not claim the site is deployed or production-ready until a real Vercel deployment succeeds and the live routes have been tested.
 
 ## Environment variables
 
-Configure variables in Vercel under **Project → Settings → Environment Variables**. Never prefix secrets with `VITE_`; Vite-prefixed variables are exposed to browser code.
+Configure only required values in Vercel under **Project → Settings → Environment Variables**. Never prefix secrets with `VITE_`, since Vite-prefixed values can be exposed to browser code. The current template documents:
 
-| Variable | Purpose and stage | Vercel handling |
-| --- | --- | --- |
-| `DATABASE_URL` | Required for database-backed catalogue and admin queries | Sensitive/server-side MySQL DSN; not configured yet |
-| `TELEGRAM_BOT_TOKEN` | Telegram identity verification and Bot API operations | Secret; later stage only, after Vercel URL migration |
-| `TELEGRAM_WEB_APP_URL` | HTTPS URL opened by the bot | Later stage only, after Vercel confirms the production domain |
-| `TELEGRAM_SUPPORT_USERNAME` | Optional customer-support handle | Later stage; no support contact is currently configured |
-| `PAYSTACK_SECRET_KEY` | Reserved for a future Paystack integration | Test-mode key only after checkout is implemented; no payments are active |
-| `APK_SCANNER_API_KEY` | Reserved for a future approved APK scanner | Do not set until the scanner is selected and authorized |
-| `MANUS_PROJECT_ID`, `MANUS_JWT_SECRET`, `MANUS_OAUTH_API_URL`, `MANUS_OAUTH_PORTAL_URL`, `OWNER_OPEN_ID` | Existing Manus authentication and owner-role conventions | Manus-platform-specific; not verified as compatible with Vercel |
-| `MANUS_API_URL`, `MANUS_API_KEY`, `MANUS_API_BROWSER_KEY` | Existing Manus storage/platform helpers | Manus-platform-specific; not configured for Vercel |
+- `DATABASE_URL` — required server-side MySQL DSN for catalogue and admin data.
+- `TELEGRAM_BOT_TOKEN` — server-side Bot API and Telegram identity verification; leave unset on Vercel until the URL migration is intended.
+- `TELEGRAM_WEB_APP_URL` — final HTTPS Mini App URL, only after Vercel confirms the domain.
+- `TELEGRAM_SUPPORT_USERNAME` — optional support contact, not yet configured.
+- `APK_SCANNER_API_KEY` — reserved for a future approved scanning service; no scanner workflow is implemented.
+- `MANUS_PROJECT_ID`, `MANUS_JWT_SECRET`, `MANUS_OAUTH_API_URL`, `MANUS_OAUTH_PORTAL_URL`, `OWNER_OPEN_ID`, `MANUS_API_URL`, `MANUS_API_KEY`, and `MANUS_API_BROWSER_KEY` — existing Manus-specific integration settings; not verified as compatible with Vercel.
 
-Do not copy existing Manus production secrets to Vercel. Use a Vercel-compatible authentication and object-storage design before enabling those features there.
+Do not copy Manus production secrets into Vercel. A Vercel-compatible owner-authentication and private object-storage setup is required before enabling uploads or downloads.
 
-## GitHub and deployment
+## GitHub
 
-Source repository: <https://github.com/michealwayne531-pixel/Playnaija>. Deployments should use the repository's `main` branch after the production database, authentication, and domain dependencies are resolved. Preview deployment success alone does not prove that database queries, login, Telegram, payments, or delivery work.
+Source repository: <https://github.com/michealwayne531-pixel/Playnaija>. Use its `main` branch for Git-linked deployments after database, owner authentication, storage, and domain dependencies have been resolved.
