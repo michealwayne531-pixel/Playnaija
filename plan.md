@@ -1,0 +1,49 @@
+# PlayNaija — Implementation Plan
+
+## Product and delivery scope
+
+Build a mobile-first Android game marketplace designed to run as a normal web storefront and as a Telegram Mini App. The full target includes the Mini App, Telegram bot, verified Telegram customer identity, catalogue and inventory, cart and order management, Paystack payments, private APK delivery, a protected admin console, customer support, notifications, analytics, security, and deployment preparation. Work in vertical slices, and describe each integration as pending until it is genuinely configured and verified.
+
+The initial build slice is the customer-facing storefront, database-backed catalogue and categories, search/filtering, product detail and cart/library/profile views, plus the durable catalog/commerce schema. A follow-on increment adds protected administrator access, category management, draft-only product entry, and Telegram identity/session foundations. Full APK, publishing, orders, customer support, payment, delivery, and bot operations remain later outcomes. No game or APK has been supplied with distribution authorization, and no Telegram or payment credentials have been supplied. Therefore, keep the real catalogue empty until authorized products are added; never seed imaginary products, product facts, availability, ratings, or discounts. Do not show a simulated payment success or issue a download link without independent provider verification and an owned paid order.
+
+## Architecture and behavior
+
+- **Application:** Existing React, TypeScript, Tailwind, Vite frontend; Express and tRPC backend; Drizzle ORM with the project's managed MySQL-compatible database. Keep the existing starter auth, database connection pool, and routing conventions where applicable.
+- **Persistent model:** Extend the Drizzle schema additively for customers/Telegram identities, admin roles, categories, products, images/screenshots, APK file records and versions, carts/cart items, orders/order items, payments, downloads, refunds, support tickets, notifications, and audit events. Define uniqueness, indexes, foreign keys, currency/status enums and ownership constraints; record money as integer kobo and display Naira. Never put private APK bytes or credentials in the repository.
+- **Customer authentication:** Verify Telegram Mini App `initData` on the server using Telegram's HMAC scheme and a server-held bot token, including constant-time hash comparison, a five-minute age limit, limited clock skew, duplicate-parameter rejection, and a single-use exchange digest. Do not accept a user ID asserted only by the browser. After verification, issue a random opaque eight-hour session whose digest alone is stored in the database and whose cookie is HttpOnly, Secure and SameSite=None. Until a bot token is configured, protected customer actions fail closed and show a clear connection/setup state. Admin access is separate and requires a server-verified Manus session plus the database admin role; Telegram identity or role-shaped client data never grants admin access.
+- **Catalog and shopping:** Product reads, search, category filters, availability and product details use database records only. Cart totals and stock/availability are calculated on the server from current product prices. The customer interface has clear empty, loading, and error states. Checkout remains unavailable until a payment provider is securely configured.
+- **Payment and delivery:** Prefer Paystack test mode first. Create pending orders with unique references; verify webhook signatures and independently verify transaction amount, currency, reference and state with Paystack before an idempotent paid transition. Only then grant per-order ownership in the library and issue short-lived private-storage download URLs after authorization. Failed, unpaid, mismatched or unverified transactions never deliver files. Store private object keys, not permanent public APK URLs.
+- **APK operations:** Restrict upload and publishing to administrators. Record SHA-256, file size, version, package metadata, certificate details and scan state. Reject malformed files; keep products unpublished until required validation, malware scanning, and distribution authorization are confirmed. Product descriptions/specifications must be entered from trusted source material, not inferred or invented.
+- **Telegram bot:** Implement command/callback handling for `/start`, `/games`, `/categories`, `/search`, `/cart`, `/orders`, `/profile`, `/help`, `/support`, `/terms` and `/privacy`; connect buttons to real application routes/operations. Use webhook event de-duplication and send transactional notifications only for verified events. Activate webhook delivery only after the owner supplies and configures the bot token and public Mini App URL.
+- **Admin and support:** Provide an isolated, role-protected administration area for products, categories, inventory status, orders, customers, support tickets and analytics. Current admin routes enforce the existing server-side admin role, report persisted database counts/revenue, support category create/edit/delete/reorder, and allow draft-only product create/edit/archive. Publishing, orders, customer management, upload, support and payment actions stay unavailable until their backend gates exist. All displayed counts/revenue derive from persisted records. Do not offer an action that appears successful unless its backend operation exists and completes.
+- **Testing and security:** Use type checks, unit/integration tests, HTTP health/route checks and targeted authorization/payment/idempotency/download tests. Never create simulated production users or claim external payment, Telegram, malware scan, storage, domain, or deployment integrations are configured when they are not. Treat the managed development database as shared with publication; keep schema changes additive and migrations committed.
+
+## Project structure
+
+- `client/src/pages/` — storefront, catalogue, category, product, cart, library, orders, profile, support, and admin route views.
+- `client/src/components/` — shared navigation, product cards, search/filter controls, data states, dialogs and Telegram Mini App integration helpers.
+- `client/src/index.css` — responsive visual system and shared design tokens.
+- `server/routers.ts`, `server/catalog/`, `server/admin/`, and `server/telegram/` — typed catalogue procedures, role-protected category/draft tools, Telegram init-data verification, session exchange, and replay protection.
+- `server/_core/` — request context, isolated customer/admin authentication, HTTP webhooks, payment verification and shared server security.
+- `server/db.ts` and `drizzle/` — database queries, schema, relations and checked-in migrations.
+- `server/services/` — Paystack, secure file delivery, APK validation/scan workflow, Telegram Bot API, and notification services.
+- `client/public/manus-routes.json` — declared user-facing routes before starting Preview.
+- `plan.md`, `TODO.md`, `.env.example`, and README/deployment docs — plan, preserved requirement criteria, safe configuration names, and setup guidance.
+
+## Design direction
+
+- **Design movement:** Neo-arcade utility, expressed as a clean editorial storefront rather than a conventional admin template.
+- **Core principles:** Fast scanning on small screens; trustworthy product and transaction status; expressive gaming character without fabricated game art; and direct, low-friction navigation.
+- **Color philosophy:** Deep ink/charcoal surfaces create focus; a distinctive acid-lime accent signals primary actions; muted violet and cool slate distinguish supporting information. Status colors always carry text labels and never communicate payment success before verification.
+- **Layout paradigm:** A compact mobile app shell with a persistent bottom navigation, horizontal featured/category lanes, and a single-column content stream; progressively expands into a wider editorial catalogue on desktop.
+- **Signature elements:** Angular lime edge accents on interactive controls; subtle game-console grid/noise used only in surfaces; compact category chips with clear active states.
+- **Interaction philosophy:** Every tap gives visible feedback; search/filter/cart state is understandable; unsupported actions state exactly what setup is missing rather than pretending to complete.
+- **Animation:** Brief, restrained transitions for card entry and navigation; respect reduced-motion preferences; never delay checkout or hide status changes behind animation.
+- **Typography system:** Strong geometric display face for brand and section headings, paired with a highly legible neutral sans for product and transaction details; tabular numerals for prices and analytics.
+- **Brand essence:** A clear, Nigeria-first place to browse and manage authorized Android game downloads. Personality: energetic, clear, dependable. “Find your next mobile game.” / “Your library, ready when you are.”
+- **Wordmark and logo:** A compact controller-inspired “P” emblem paired with a crisp PlayNaija wordmark; draw the mark in CSS/SVG and avoid imitating a publisher logo.
+- **Signature brand color:** Acid lime.
+
+## Configuration and deployment constraints
+
+Use WebDev-managed Server and Database already provisioned for this project. Use server-only secret configuration for the Telegram bot token, Paystack test/live credentials, webhook signing secret and any approved malware scanning credential. The customer APK bucket/prefix must be private; only product artwork intentionally approved for public reading may be public. A production Telegram webhook and payment webhook require a reachable HTTPS deployment and provider/account ownership; no domain, account or secret is claimed configured by this plan. Provide an environment template with names only, never secret values.

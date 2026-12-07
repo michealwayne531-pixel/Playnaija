@@ -1,363 +1,46 @@
-add# Playnaija
-🎮 PlayNaija — Digital Gaming Marketplace
+# PlayNaija — Android Game Store
 
-PlayNaija is a modern digital gaming marketplace designed to make discovering, purchasing, and accessing digital gaming products simple, secure, and convenient.
+PlayNaija is a mobile-first storefront built with React, TypeScript, Tailwind, and Vite. Its API uses Express and tRPC, and its data layer uses Drizzle ORM with MySQL. The project remains on this architecture; it has not been migrated to Next.js, Supabase, or another database.
 
-The platform provides a responsive storefront, product catalogue, customer accounts, shopping cart, secure checkout, digital product library, order management, and an administrative dashboard.
-
-The project is designed for web browsers and future integration with Telegram Mini Apps.
+## Current milestone and honest status
 
----
+The customer storefront includes Home, Games, Categories, category-filtered listings, product details, Shopping Cart, My Library, and Profile routes. The catalogue is database-backed and intentionally contains no games until an authorized product is entered. Admin access and category/draft-product management exist on the Manus-hosted deployment, but the admin sign-in and storage integrations depend on Manus services and have not been ported to Vercel.
 
-🌐 Project Information
+Telegram bot and Mini App flows were tested against the existing Manus-hosted site. They have not been moved to a Vercel URL. Do not configure the BotFather webhook or Mini App URL for Vercel until the final Vercel domain is confirmed and the integration is intentionally migrated.
 
-Property| Details
-Project Name| PlayNaija
-Website| https://playnaija.vercel.app
-Project Type| E-commerce / Digital Marketplace
-Target Market| Nigeria and international customers
-Currency| Nigerian Naira (NGN)
-Hosting| Vercel
-Source Code| GitHub
-Database| Supabase (planned / configurable)
-Payment Provider| Paystack
-Future Integration| Telegram Mini App
+Paystack checkout, payment verification, orders, APK uploads, digital delivery, malware scanning, and customer support are not implemented. Keep purchases, real payments, and downloads disabled. Publish no game or APK without documented distribution authorization.
 
-The website address and integrations are subject to successful setup and deployment.
-
----
+## Local development
 
-✨ Core Features
+Use Node.js and pnpm 10.18.0 (the version is pinned in `package.json`). Run `pnpm install --frozen-lockfile`, then `pnpm dev` for the application. `pnpm check`, `pnpm test`, and `pnpm build` run the type check, test suite, and existing container-compatible build. Database changes are stored as additive Drizzle migrations under `drizzle/`; `pnpm db:migrate` applies checked-in migrations, while `pnpm db:push` generates and applies schema changes.
 
-1. Homepage and Storefront
+Do not commit `.env` files or credentials. `.env.example` contains variable names only.
 
-- Modern, professional gaming marketplace design.
-- Responsive desktop, tablet and mobile layouts.
-- Featured products and categories.
-- Promotional banners.
-- Product search and discovery.
-- Clear navigation and user-friendly interface.
+## Vercel preparation
 
-2. Product Catalogue
-
-- Organised product categories.
-- Product images and descriptions.
-- Individual product detail pages.
-- Product pricing in Nigerian Naira.
-- Product availability and stock status.
-- Search, filtering and sorting.
-
-3. Shopping Cart
-
-- Add products to cart.
-- Remove products.
-- Update product quantities where applicable.
-- Automatic subtotal calculation.
-- Order summary.
-- Persistent cart for authenticated customers.
-
-4. Customer Accounts
-
-- User registration.
-- Secure login and logout.
-- Password recovery.
-- Customer profile.
-- Order history.
-- Account settings.
-
-5. Checkout and Payments
-
-- Paystack integration.
-- Transaction verification through secure server-side requests.
-- Order creation and payment status tracking.
-- Payment success and failure handling.
-- Secure checkout process.
-
-Important: Payment confirmation must never rely solely on a successful browser redirect. Transactions must be verified with the payment provider.
-
-6. Digital Product Library
-
-- Access purchased digital products.
-- Display purchase history.
-- Secure download or delivery access.
-- Prevent unauthorised access to purchased content.
-- Track download availability where applicable.
-
-7. Order Management
-
-- Order identification.
-- Customer order history.
-- Payment status.
-- Order status tracking.
-- Purchase confirmation.
-- Administrative order management.
-
-8. Admin Dashboard
-
-- Secure administrator authentication.
-- Add and edit products.
-- Delete or archive products.
-- Manage categories.
-- Upload product images.
-- Manage product pricing.
-- View customer orders.
-- Manage customers.
-- Review payment records.
-- Monitor marketplace activity.
-
-Administrative permissions must be enforced on the server, not merely hidden in the interface.
-
----
-
-🛠️ Technology Stack
+Vercel serves the Vite output in `dist/public`. `vercel.json` selects the Vite framework, runs `pnpm install --frozen-lockfile` and `pnpm run build:static`, maps `/api/*` to one Express Node.js Function, and rewrites other client-side routes to `index.html`. The serverless handler imports the Express application without binding a persistent port; the existing local/container listener remains intact. No Next.js migration is required.
 
-The project may use the following technologies, depending on the final implementation.
+A production database is not configured by this repository. Before database-backed pages can be verified on Vercel, add `DATABASE_URL` as a sensitive server-side environment variable in the Vercel project. It must point to a MySQL-compatible service reachable from Vercel. Do not assume the Manus-managed database is externally reachable. After selecting and authorizing that database, run `pnpm db:migrate` once against it from a controlled environment, then verify a database-backed catalogue query. Migrations are not run automatically during every Vercel build.
 
-Technology| Purpose
-Next.js| Frontend and application framework
-React| User interface
-JavaScript / TypeScript| Application logic
-HTML| Page structure
-CSS / Tailwind CSS| Styling and responsive layouts
-Supabase| Database and authentication
-Paystack| Payment processing
-GitHub| Source code management
-Vercel| Website hosting and deployment
-Telegram Bot API| Future Telegram integration
+The preferred hostname is `https://playnaija.vercel.app`, but it is not secured until Vercel confirms and assigns it to the project. The project must be tested after the Git-linked Vercel deployment before it is described as live or production-ready.
 
----
+## Environment variables
 
-📁 Project Structure
+Configure variables in Vercel under **Project → Settings → Environment Variables**. Never prefix secrets with `VITE_`; Vite-prefixed variables are exposed to browser code.
 
-A suggested Next.js project structure:
+| Variable | Purpose and stage | Vercel handling |
+| --- | --- | --- |
+| `DATABASE_URL` | Required for database-backed catalogue and admin queries | Sensitive/server-side MySQL DSN; not configured yet |
+| `TELEGRAM_BOT_TOKEN` | Telegram identity verification and Bot API operations | Secret; later stage only, after Vercel URL migration |
+| `TELEGRAM_WEB_APP_URL` | HTTPS URL opened by the bot | Later stage only, after Vercel confirms the production domain |
+| `TELEGRAM_SUPPORT_USERNAME` | Optional customer-support handle | Later stage; no support contact is currently configured |
+| `PAYSTACK_SECRET_KEY` | Reserved for a future Paystack integration | Test-mode key only after checkout is implemented; no payments are active |
+| `APK_SCANNER_API_KEY` | Reserved for a future approved APK scanner | Do not set until the scanner is selected and authorized |
+| `MANUS_PROJECT_ID`, `MANUS_JWT_SECRET`, `MANUS_OAUTH_API_URL`, `MANUS_OAUTH_PORTAL_URL`, `OWNER_OPEN_ID` | Existing Manus authentication and owner-role conventions | Manus-platform-specific; not verified as compatible with Vercel |
+| `MANUS_API_URL`, `MANUS_API_KEY`, `MANUS_API_BROWSER_KEY` | Existing Manus storage/platform helpers | Manus-platform-specific; not configured for Vercel |
 
-playnaija/
-│
-├── public/
-│   ├── images/
-│   ├── banners/
-│   ├── icons/
-│   └── logos/
-│
-├── src/
-│   ├── app/
-│   │   ├── page.tsx
-│   │   ├── layout.tsx
-│   │   ├── shop/
-│   │   ├── products/
-│   │   ├── categories/
-│   │   ├── cart/
-│   │   ├── checkout/
-│   │   ├── account/
-│   │   ├── orders/
-│   │   ├── library/
-│   │   └── admin/
-│   │
-│   ├── components/
-│   ├── hooks/
-│   ├── lib/
-│   ├── services/
-│   ├── styles/
-│   └── types/
-│
-├── supabase/
-│   └── migrations/
-│
-├── .env.example
-├── .gitignore
-├── package.json
-├── next.config.ts
-├── tsconfig.json
-└── README.md
+Do not copy existing Manus production secrets to Vercel. Use a Vercel-compatible authentication and object-storage design before enabling those features there.
 
-The actual structure should reflect the framework and files used by the project.
+## GitHub and deployment
 
----
-
-🚀 Local Development
-
-Requirements
-
-- Node.js (compatible with the project's Next.js version).
-- npm.
-- Git.
-- GitHub account.
-- Supabase project, if using Supabase.
-
-Installation
-
-Clone the repository:
-
-git clone YOUR_GITHUB_REPOSITORY_URL
-
-Enter the project directory:
-
-cd playnaija
-
-Install dependencies:
-
-npm install
-
-Create your local environment file:
-
-cp .env.example .env.local
-
-Configure the required environment variables.
-
-Start the development server:
-
-npm run dev
-
-Open:
-
-http://localhost:3000
-
----
-
-🔐 Environment Variables
-
-Keep private credentials outside the source code.
-
-Example ".env.example":
-
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-
-SUPABASE_SERVICE_ROLE_KEY=
-
-PAYSTACK_SECRET_KEY=
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=
-
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_WEBHOOK_SECRET=
-
-Only expose public keys through frontend environment variables. Never expose service-role keys, payment secret keys or bot tokens in browser code.
-
-Do not commit ".env.local" or production secrets to GitHub.
-
----
-
-🌍 Deployment with Vercel
-
-PlayNaija is designed for deployment using Vercel.
-
-Deployment Steps
-
-1. Push the project source code to GitHub.
-2. Create a Vercel account.
-3. Import the PlayNaija GitHub repository.
-4. Configure the build settings.
-5. Add the required environment variables.
-6. Deploy the application.
-7. Test the production website.
-
-Preferred website address:
-
-https://playnaija.vercel.app
-
-Vercel can automatically deploy new production changes when updates are pushed to the connected production branch.
-
-Development and Production
-
-- Development branch: Test new features and changes.
-- Production branch: Contains approved changes for the live website.
-- Preview deployments: Allow testing changes before publishing them.
-
----
-
-🧪 Testing and Quality Assurance
-
-Before publishing updates, verify:
-
-- Homepage loads successfully.
-- Navigation works.
-- Product search works.
-- Product details display correctly.
-- Shopping cart calculations are accurate.
-- User authentication works.
-- Database operations work.
-- Checkout handles payment states correctly.
-- Payment verification is secure.
-- Purchased products appear in the correct customer library.
-- Admin access is protected.
-- Mobile responsiveness is maintained.
-- No critical browser or server errors remain.
-
-Never mark a feature as completed if it has not been implemented and tested.
-
----
-
-🔒 Security Requirements
-
-- Enforce authentication and authorisation.
-- Protect administrator routes.
-- Validate all user inputs.
-- Apply database Row Level Security where supported.
-- Protect sensitive environment variables.
-- Verify payments server-side.
-- Prevent users from accessing other customers' orders.
-- Protect digital product download URLs.
-- Apply appropriate rate limiting.
-- Use secure session management.
-- Never store raw payment card details.
-
----
-
-🔄 GitHub Update Workflow
-
-PlayNaija uses GitHub as its source code repository.
-
-The normal development workflow is:
-
-Edit Source Code
-       ↓
-Commit Changes
-       ↓
-Push to GitHub
-       ↓
-Vercel Detects Changes
-       ↓
-Build and Deployment
-       ↓
-Updated Live Website
-
-Every production deployment should be tested before being considered complete.
-
----
-
-📱 Future Development
-
-Planned improvements include:
-
-- Telegram Mini App integration.
-- Telegram bot notifications.
-- Advanced product recommendations.
-- Customer reviews and ratings.
-- Discount and promotional systems.
-- Referral and loyalty programmes.
-- Improved analytics.
-- Advanced admin reporting.
-- Additional payment options.
-- Performance optimisation.
-
-These features must only be described as completed after implementation and testing.
-
----
-
-📜 Project Status
-
-Development status: In development.
-
-PlayNaija will be released in stages. Features, integrations and services will be marked as operational only after successful implementation and verification.
-
----
-
-👨‍💻 Ownership and Contribution
-
-The PlayNaija source code repository should remain under the project owner's GitHub account.
-
-All production changes should be version-controlled to preserve the project's development history and allow previous versions to be restored when necessary.
-
----
-
-PlayNaija — Your Digital Gaming Marketplace. 🎮
+Source repository: <https://github.com/michealwayne531-pixel/Playnaija>. Deployments should use the repository's `main` branch after the production database, authentication, and domain dependencies are resolved. Preview deployment success alone does not prove that database queries, login, Telegram, payments, or delivery work.
