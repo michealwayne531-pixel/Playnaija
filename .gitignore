@@ -5,6 +5,7 @@
 # Build outputs
 dist/
 build/
+/api/handler.js
 *.dist
 
 # Environment variables

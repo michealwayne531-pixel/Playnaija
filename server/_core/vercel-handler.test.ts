@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restoreApiRequestUrl } from "../../api/handler";
+import { restoreApiRequestUrl } from "./vercel-handler";
 
 describe("Vercel API rewrite restoration", () => {
   it("restores the public tRPC path for catalogue requests", () => {
