@@ -47,18 +47,32 @@ const requireTelegramCustomer = t.middleware(async opts => {
 
 export const customerProcedure = t.procedure.use(requireTelegramCustomer);
 
+const requireLocalCustomer = t.middleware(async opts => {
+  const { ctx, next } = opts;
+  if (!ctx.localCustomer) {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "Sign in to your PlayNaija customer account to continue.",
+    });
+  }
+  return next({ ctx: { ...ctx, localCustomer: ctx.localCustomer } });
+});
+
+export const localCustomerProcedure = t.procedure.use(requireLocalCustomer);
+
 export const adminProcedure = t.procedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || ctx.user.role !== 'admin') {
+    const administrator = ctx.ownerUser ?? ctx.user;
+    if (!administrator || administrator.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
     return next({
       ctx: {
         ...ctx,
-        user: ctx.user,
+        user: administrator,
       },
     });
   }),

@@ -31,6 +31,59 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+/** Password hashes belong only to local customer accounts; never store plaintext. */
+export const localCredentials = mysqlTable(
+  "local_credentials",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 320 }).notNull(),
+    passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    passwordChangedAt: timestamp("passwordChangedAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("local_credentials_user_uq").on(table.userId),
+    uniqueIndex("local_credentials_email_uq").on(table.email),
+  ],
+);
+
+/** Opaque browser sessions; only a SHA-256 digest of each bearer token is stored. */
+export const webSessions = mysqlTable(
+  "web_sessions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionType: mysqlEnum("sessionType", ["customer", "owner"])
+      .notNull(),
+    tokenHash: varchar("tokenHash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    revokedAt: timestamp("revokedAt"),
+  },
+  table => [
+    uniqueIndex("web_sessions_token_uq").on(table.tokenHash),
+    index("web_sessions_user_type_expiry_idx").on(
+      table.userId,
+      table.sessionType,
+      table.expiresAt,
+    ),
+  ],
+);
+
+/** Persistent per-subject rate-limit state for login endpoints. */
+export const loginRateLimits = mysqlTable("login_rate_limits", {
+  keyHash: varchar("keyHash", { length: 64 }).primaryKey(),
+  failureCount: int("failureCount").default(0).notNull(),
+  windowStartedAt: timestamp("windowStartedAt").notNull(),
+  lockedUntil: timestamp("lockedUntil"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export const categories = mysqlTable(
   "categories",
   {
@@ -181,7 +234,36 @@ export const apkFiles = mysqlTable(
       table.status
     ),
     index("apk_files_scan_status_idx").on(table.scanStatus),
-  ]
+  ],
+);
+
+/** Free-download activity is independent of the legacy order-linked downloads table. */
+export const freeDownloadEvents = mysqlTable(
+  "free_download_events",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    apkFileId: int("apkFileId")
+      .notNull()
+      .references(() => apkFiles.id, { onDelete: "restrict" }),
+    status: mysqlEnum("status", ["issued", "completed", "failed"])
+      .default("issued")
+      .notNull(),
+    requestedAt: timestamp("requestedAt").defaultNow().notNull(),
+    completedAt: timestamp("completedAt"),
+  },
+  table => [
+    index("free_download_events_user_created_idx").on(
+      table.userId,
+      table.requestedAt,
+    ),
+    index("free_download_events_apk_status_idx").on(
+      table.apkFileId,
+      table.status,
+    ),
+  ],
 );
 
 export const carts = mysqlTable(

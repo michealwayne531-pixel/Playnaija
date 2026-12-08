@@ -12,16 +12,12 @@ import {
   LoaderCircle,
   LockKeyhole,
   Menu,
-  Plus,
   Search,
   ShieldCheck,
-  ShoppingBag,
-  ShoppingCart,
   Smartphone,
-  Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { getTelegramWebApp } from "@/lib/telegram";
 
@@ -32,19 +28,11 @@ type Product = {
   slug: string;
   shortDescription: string | null;
   description: string | null;
-  priceKobo: number;
   coverImageUrl: string | null;
   categoryName: string | null;
   version: string | null;
   apkSizeBytes: number | null;
   androidMinVersion: string | null;
-  available: boolean;
-};
-type QuoteLine = {
-  productId: number;
-  title: string;
-  priceKobo: number;
-  coverImageUrl: string | null;
   available: boolean;
 };
 type TelegramCustomerProfile = {
@@ -54,43 +42,10 @@ type TelegramCustomerProfile = {
   registeredAt: Date;
 };
 
-const CART_KEY = "playnaija-cart-v1";
-const money = (kobo: number) =>
-  new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 2,
-  }).format(kobo / 100);
 const formatSize = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
-
-function readCart(): number[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(CART_KEY) ?? "[]"
-    );
-    return Array.isArray(parsed)
-      ? [
-          ...new Set(
-            parsed
-              .map(id =>
-                typeof id === "number"
-                  ? id
-                  : typeof id === "string"
-                    ? Number(id)
-                    : NaN
-              )
-              .filter(id => Number.isSafeInteger(id) && id > 0)
-          ),
-        ]
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 function Cover({
   src,
@@ -136,15 +91,7 @@ function QueryError({ label, retry }: { label: string; retry: () => void }) {
   );
 }
 
-function ProductCard({
-  product,
-  onAdd,
-  inCart,
-}: {
-  product: Product;
-  onAdd: (id: number) => void;
-  inCart: boolean;
-}) {
+function ProductCard({ product }: { product: Product }) {
   return (
     <article className="product-card">
       <Link
@@ -176,19 +123,8 @@ function ProductCard({
         </div>
       </Link>
       <div className="product-card-bottom">
-        <strong>{money(product.priceKobo)}</strong>
-        <button
-          className="icon-button add-button"
-          aria-label={
-            inCart
-              ? `${product.title} is in cart`
-              : `Add ${product.title} to cart`
-          }
-          disabled={!product.available || inCart}
-          onClick={() => onAdd(product.id)}
-        >
-          {inCart ? <BadgeCheck size={17} /> : <Plus size={18} />}
-        </button>
+        <strong>Free</strong>
+        <span>Download delivery is being prepared</span>
       </div>
     </article>
   );
@@ -226,7 +162,6 @@ export default function Home() {
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [cartIds, setCartIds] = useState<number[]>(readCart);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const categorySlug = categoryParams?.slug;
 
@@ -234,13 +169,6 @@ export default function Home() {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 240);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(CART_KEY, JSON.stringify(cartIds));
-    } catch {
-      /* storage may be unavailable */
-    }
-  }, [cartIds]);
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location]);
@@ -256,10 +184,6 @@ export default function Home() {
     { slug: productParams?.slug ?? "" },
     { enabled: page === "product" && Boolean(productParams?.slug) }
   );
-  const quoteQuery = trpc.catalog.quoteCart.useQuery(
-    { productIds: cartIds },
-    { enabled: page === "cart" && cartIds.length > 0 }
-  );
   const telegramWebApp = getTelegramWebApp();
   const telegramInitData = telegramWebApp?.initData ?? "";
   const telegramEnabled = telegramInitData.length > 0;
@@ -272,16 +196,6 @@ export default function Home() {
   const categories = (categoriesQuery.data ?? []) as Category[];
   const products = (productsQuery.data ?? []) as Product[];
   const detail = detailQuery.data as Product | null | undefined;
-  const quote = quoteQuery.data as
-    | { lines: QuoteLine[]; totalKobo: number; currency: "NGN" }
-    | undefined;
-  const cartSize = cartIds.length;
-  const inCart = useMemo(() => new Set(cartIds), [cartIds]);
-
-  const addToCart = (id: number) =>
-    setCartIds(current => (current.includes(id) ? current : [...current, id]));
-  const removeFromCart = (id: number) =>
-    setCartIds(current => current.filter(item => item !== id));
   const chooseCategory = (slug?: string) =>
     setLocation(
       slug ? `/categories/${encodeURIComponent(slug)}` : "/categories"
@@ -306,6 +220,12 @@ export default function Home() {
       href: "/library",
       icon: Library,
       active: page === "library",
+    },
+    {
+      label: "Account",
+      href: "/account",
+      icon: CircleUserRound,
+      active: false,
     },
   ];
 
@@ -354,15 +274,6 @@ export default function Home() {
             <Link href="/profile" className="profile-link" aria-label="Profile">
               <CircleUserRound size={20} />
             </Link>
-            <Link
-              href="/cart"
-              className="cart-link"
-              aria-label={`Shopping cart, ${cartSize} items`}
-            >
-              <ShoppingCart size={19} />
-              <span>Cart</span>
-              {cartSize > 0 && <b>{cartSize}</b>}
-            </Link>
             <button
               className="mobile-menu-button"
               onClick={() => setMobileMenuOpen(open => !open)}
@@ -404,8 +315,7 @@ export default function Home() {
                   </Link>
                 </div>
                 <div className="hero-footnote">
-                  <ShieldCheck size={15} /> Listings and prices come directly
-                  from the catalogue
+                  <ShieldCheck size={15} /> Free catalogue listings
                 </div>
               </div>
               <div className="hero-art" aria-hidden="true">
@@ -530,8 +440,6 @@ export default function Home() {
                       <ProductCard
                         key={product.id}
                         product={product}
-                        onAdd={addToCart}
-                        inCart={inCart.has(product.id)}
                       />
                     ))}
                   </div>
@@ -595,118 +503,26 @@ export default function Home() {
                 notFound={detailQuery.isSuccess && detail == null}
                 product={detail ?? null}
                 retry={() => void detailQuery.refetch()}
-                inCart={detail ? inCart.has(detail.id) : false}
-                onAdd={addToCart}
               />
             )}
 
             {page === "cart" && (
               <section className="utility-page">
-                <Link href="/games" className="back-link">
-                  <ArrowLeft size={16} /> Continue browsing
-                </Link>
                 <div className="utility-heading">
                   <div>
                     <div className="eyebrow muted-eyebrow">
-                      <span className="eyebrow-line" /> YOUR BAG
+                      <span className="eyebrow-line" /> FREE DISTRIBUTION
                     </div>
-                    <h1>Shopping cart</h1>
-                    <p>
-                      Prices are quoted by the catalogue server and may change
-                      before checkout is available.
-                    </p>
+                    <h1>No cart or checkout</h1>
+                    <p>PlayNaija does not sell games or collect payments. Free downloads will be available after secure file delivery is ready.</p>
                   </div>
-                  <span className="catalog-count">
-                    {cartSize} {cartSize === 1 ? "ITEM" : "ITEMS"}
-                  </span>
                 </div>
-                {cartSize === 0 ? (
-                  <div className="empty-state">
-                    <div className="empty-mark">
-                      <ShoppingBag size={23} />
-                    </div>
-                    <h3>Your cart is waiting</h3>
-                    <p>
-                      Browse the catalogue and add available games to keep them
-                      here.
-                    </p>
-                    <Link href="/games" className="button button-lime">
-                      Explore games <ArrowRight size={16} />
-                    </Link>
-                  </div>
-                ) : quoteQuery.isError ? (
-                  <QueryError
-                    label="your server-priced cart"
-                    retry={() => void quoteQuery.refetch()}
-                  />
-                ) : quoteQuery.isLoading ? (
-                  <div className="loading-row">
-                    <LoaderCircle className="spin" size={21} />
-                    <span>Getting current prices…</span>
-                  </div>
-                ) : (
-                  quote && (
-                    <div className="cart-layout">
-                      <div className="cart-lines">
-                        {quote.lines.map(line => (
-                          <article key={line.productId} className="cart-line">
-                            <Cover
-                              src={line.coverImageUrl}
-                              title={line.title}
-                              className="cart-cover"
-                            />
-                            <div className="cart-line-copy">
-                              <h3>{line.title}</h3>
-                              <span
-                                className={
-                                  line.available
-                                    ? "availability available"
-                                    : "availability unavailable"
-                                }
-                              >
-                                <i />
-                                {line.available ? "Available" : "Unavailable"}
-                              </span>
-                              <strong>{money(line.priceKobo)}</strong>
-                            </div>
-                            <button
-                              className="remove-button"
-                              onClick={() => removeFromCart(line.productId)}
-                              aria-label={`Remove ${line.title}`}
-                            >
-                              <Trash2 size={17} />
-                              <span>Remove</span>
-                            </button>
-                          </article>
-                        ))}
-                      </div>
-                      <aside className="cart-summary">
-                        <div className="eyebrow muted-eyebrow">
-                          ORDER SUMMARY
-                        </div>
-                        <div className="summary-row">
-                          <span>Items</span>
-                          <span>{quote.lines.length}</span>
-                        </div>
-                        <div className="summary-total">
-                          <span>Server quote total</span>
-                          <strong>{money(quote.totalKobo)}</strong>
-                        </div>
-                        <p className="checkout-reason">
-                          <LockKeyhole size={16} /> Checkout is disabled until
-                          payment and verified Telegram integration are
-                          configured.
-                        </p>
-                        <button className="button button-disabled" disabled>
-                          Checkout unavailable
-                        </button>
-                        <span className="summary-footnote">
-                          No payment will be initiated from this page.
-                        </span>
-                      </aside>
-                    </div>
-                  )
-                )}
+                <div className="empty-state">
+                  <div className="empty-mark"><LockKeyhole size={23} /></div>
+                  <h3>Downloads are not enabled yet</h3>
+                  <p>The catalogue will only offer verified, authorized game files for free.</p>
+                  <Link href="/games" className="button button-lime">Browse the catalogue <ArrowRight size={16} /></Link>
+                </div>
               </section>
             )}
 
@@ -802,7 +618,7 @@ export default function Home() {
             </span>
           </Link>
           <p>
-            A catalogue for Android gaming. Listings and prices are provided by
+            A free catalogue for Android gaming. Listings are provided by
             the live catalogue.
           </p>
           <span className="footer-status">
@@ -827,16 +643,6 @@ export default function Home() {
             <span>{item.label}</span>
           </Link>
         ))}
-        <Link
-          href="/cart"
-          className={
-            page === "cart" ? "bottom-nav-item active" : "bottom-nav-item"
-          }
-        >
-          <ShoppingCart size={19} />
-          <span>Cart</span>
-          {cartSize > 0 && <b>{cartSize}</b>}
-        </Link>
       </nav>
     </div>
   );
@@ -848,16 +654,12 @@ function ProductDetails({
   notFound,
   product,
   retry,
-  inCart,
-  onAdd,
 }: {
   loading: boolean;
   error: boolean;
   notFound: boolean;
   product: Product | null;
   retry: () => void;
-  inCart: boolean;
-  onAdd: (id: number) => void;
 }) {
   if (loading)
     return (
@@ -943,32 +745,15 @@ function ProductDetails({
             <p className="detail-short">{product.shortDescription}</p>
           )}
           <div className="detail-price">
-            {money(product.priceKobo)}
-            <span>NGN · catalogue price</span>
+            Free download
+            <span>PlayNaija does not charge for games</span>
           </div>
           <div className="detail-actions">
-            <button
-              className={
-                product.available
-                  ? "button button-lime"
-                  : "button button-disabled"
-              }
-              disabled={!product.available || inCart}
-              onClick={() => onAdd(product.id)}
-            >
-              {inCart ? (
-                <>
-                  <BadgeCheck size={17} /> Added to cart
-                </>
-              ) : (
-                <>
-                  <ShoppingCart size={17} />{" "}
-                  {product.available ? "Add to cart" : "Currently unavailable"}
-                </>
-              )}
+            <button className="button button-disabled" disabled>
+              Free download delivery not enabled
             </button>
             <span className="detail-price-note">
-              <ShieldCheck size={15} /> No payment is taken here
+              <ShieldCheck size={15} /> No payment or checkout is used
             </span>
           </div>
           {product.description && (

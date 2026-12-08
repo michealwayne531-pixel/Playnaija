@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export type VerifiedTelegramUser = {
   id: string;
@@ -13,6 +13,16 @@ export type VerifiedTelegramInitData = {
   hash: string;
   authDate: number;
   user: VerifiedTelegramUser;
+};
+
+export type TelegramLoginWidgetPayload = {
+  id: number;
+  first_name: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number;
+  hash: string;
 };
 
 const DEFAULT_MAX_AGE_SECONDS = 5 * 60;
@@ -132,6 +142,56 @@ export function verifyTelegramInitData(
       lastName: boundedText(rawUser.last_name, 128),
       languageCode: boundedText(rawUser.language_code, 32),
       photoUrl: boundedText(rawUser.photo_url, 2048),
+    },
+  };
+}
+
+/** Validate the signed proof returned by Telegram's Login Widget on a normal web page. */
+export function verifyTelegramLoginWidget(
+  payload: unknown,
+  botToken: string,
+  options: { nowSeconds?: number; maxAgeSeconds?: number } = {}
+): VerifiedTelegramInitData | null {
+  if (!payload || typeof payload !== "object" || !botToken) return null;
+  const data = payload as unknown as Record<string, unknown>;
+  const allowed = new Set(["id", "first_name", "last_name", "username", "photo_url", "auth_date", "hash"]);
+  if (Object.keys(data).some(key => !allowed.has(key))) return null;
+  if (
+    typeof data.id !== "number" || !Number.isSafeInteger(data.id) || data.id <= 0 ||
+    typeof data.first_name !== "string" || data.first_name.trim().length === 0 || data.first_name.length > 128 ||
+    typeof data.auth_date !== "number" || !Number.isSafeInteger(data.auth_date) ||
+    typeof data.hash !== "string" || !/^[a-f0-9]{64}$/i.test(data.hash)
+  ) return null;
+  for (const key of ["last_name", "username", "photo_url"] as const) {
+    const value = data[key];
+    if (value !== undefined && (typeof value !== "string" || value.length > (key === "photo_url" ? 2048 : 128))) return null;
+  }
+
+  const fields = Object.entries(data)
+    .filter(([key]) => key !== "hash")
+    .map(([key, value]) => `${key}=${String(value)}`)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const secretKey = createHash("sha256").update(botToken, "utf8").digest();
+  const expectedHash = createHmac("sha256", secretKey).update(fields.join("\n"), "utf8").digest();
+  const suppliedHash = Buffer.from(data.hash, "hex");
+  if (suppliedHash.length !== expectedHash.length || !timingSafeEqual(expectedHash, suppliedHash)) return null;
+
+  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const maxAgeSeconds = options.maxAgeSeconds ?? DEFAULT_MAX_AGE_SECONDS;
+  if (!Number.isSafeInteger(nowSeconds) || !Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds <= 0) return null;
+  const age = nowSeconds - data.auth_date;
+  if (age > maxAgeSeconds || age < -ALLOWED_CLOCK_SKEW_SECONDS) return null;
+
+  return {
+    hash: data.hash.toLowerCase(),
+    authDate: data.auth_date,
+    user: {
+      id: String(data.id),
+      username: typeof data.username === "string" && data.username.trim() ? data.username.trim() : null,
+      firstName: data.first_name.trim(),
+      lastName: typeof data.last_name === "string" && data.last_name.trim() ? data.last_name.trim() : null,
+      languageCode: null,
+      photoUrl: typeof data.photo_url === "string" && data.photo_url.trim() ? data.photo_url.trim() : null,
     },
   };
 }

@@ -18,12 +18,15 @@ const adminShapedUser = { ...ordinaryUser, id: 8, openId: "telegram:42", role: "
 
 function callerFor(
   user: TrpcContext["user"],
-  telegramCustomer: TrpcContext["telegramCustomer"] = null
+  telegramCustomer: TrpcContext["telegramCustomer"] = null,
+  localCustomer: TrpcContext["localCustomer"] = user?.role === "user" ? user : null
 ) {
   return appRouter.createCaller({
     req: {} as TrpcContext["req"],
     res: {} as TrpcContext["res"],
     user,
+    ownerUser: null,
+    localCustomer,
     telegramCustomer,
   });
 }
@@ -41,6 +44,11 @@ describe("server-side role and identity boundaries", () => {
 
   it("does not treat Telegram customer identity or its row role as administrator authorization", async () => {
     const caller = callerFor(null, adminShapedUser);
+    await expect(caller.admin.listCategories()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("does not treat an independent local customer session as an administrator session", async () => {
+    const caller = callerFor(null, null, ordinaryUser);
     await expect(caller.admin.listCategories()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 

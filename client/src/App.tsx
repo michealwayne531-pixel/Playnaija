@@ -5,7 +5,8 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import TelegramSessionBootstrap from "./components/TelegramSessionBootstrap";
-import Admin from "./pages/Admin";
+import Admin from "@/pages/Admin";
+import Account from "@/pages/Account";
 import Home from "./pages/Home";
 
 function Router() {
@@ -19,6 +20,7 @@ function Router() {
       <Route path="/cart" component={Home} />
       <Route path="/library" component={Home} />
       <Route path="/profile" component={Home} />
+      <Route path="/account" component={Account} />
       <Route path="/admin" component={Admin} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

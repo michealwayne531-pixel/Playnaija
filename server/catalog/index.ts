@@ -51,6 +51,15 @@ async function requireDb() {
   return db;
 }
 
+function logCatalogFailure(operation: string, error: unknown) {
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  const rawCode = candidate?.code ?? candidate?.cause?.code;
+  const code = typeof rawCode === "string" && /^[A-Z0-9_]{1,64}$/i.test(rawCode)
+    ? rawCode
+    : "UNKNOWN";
+  console.error(`[Catalog] ${operation} query failed`, { code });
+}
+
 const productSelection = {
   id: products.id,
   title: products.title,
@@ -68,16 +77,21 @@ const productSelection = {
 export const catalogRouter = router({
   listCategories: publicProcedure.query(async () => {
     const db = await requireDb();
-    return db
-      .select({
-        id: categories.id,
-        name: categories.name,
-        slug: categories.slug,
-        sortOrder: categories.sortOrder,
-      })
-      .from(categories)
-      .where(eq(categories.isActive, true))
-      .orderBy(asc(categories.sortOrder), asc(categories.id));
+    try {
+      return await db
+        .select({
+          id: categories.id,
+          name: categories.name,
+          slug: categories.slug,
+          sortOrder: categories.sortOrder,
+        })
+        .from(categories)
+        .where(eq(categories.isActive, true))
+        .orderBy(asc(categories.sortOrder), asc(categories.id));
+    } catch (error) {
+      logCatalogFailure("listCategories", error);
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Categories are temporarily unavailable." });
+    }
   }),
 
   listProducts: publicProcedure
@@ -113,12 +127,18 @@ export const catalogRouter = router({
         );
       }
 
-      const rows = await db
-        .select({ ...productSelection, available: products.isAvailable })
-        .from(products)
-        .leftJoin(categories, eq(products.categoryId, categories.id))
-        .where(and(...conditions))
-        .orderBy(asc(products.title), asc(products.id));
+      let rows;
+      try {
+        rows = await db
+          .select({ ...productSelection, available: products.isAvailable })
+          .from(products)
+          .leftJoin(categories, eq(products.categoryId, categories.id))
+          .where(and(...conditions))
+          .orderBy(asc(products.title), asc(products.id));
+      } catch (error) {
+        logCatalogFailure("listProducts", error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Games are temporarily unavailable." });
+      }
 
       return rows.filter(row =>
         isCatalogProductAvailable("published", row.available)

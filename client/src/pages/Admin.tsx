@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import {
   ArrowDown,
@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   LogIn,
+  LogOut,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,7 +22,6 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 
 const formatMoney = (kobo: number) =>
@@ -50,7 +50,7 @@ function errorMessage(error: { message: string } | null | undefined) {
 }
 
 export default function Admin() {
-  const auth = trpc.auth.me.useQuery(undefined, { retry: false });
+  const auth = trpc.accounts.ownerMe.useQuery(undefined, { retry: false });
   const isAdmin = auth.data?.role === "admin";
   const utils = trpc.useUtils();
   const summary = trpc.admin.summary.useQuery(undefined, { enabled: isAdmin });
@@ -66,6 +66,53 @@ export default function Admin() {
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [draft, setDraft] = useState<DraftForm>(emptyDraft);
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [telegramProof, setTelegramProof] = useState<{
+    id: number;
+    first_name: string;
+    last_name?: string;
+    username?: string;
+    photo_url?: string;
+    auth_date: number;
+    hash: string;
+  } | null>(null);
+  const [ownerTelegramId, setOwnerTelegramId] = useState("8584486823");
+  const [ownerPassword, setOwnerPassword] = useState("");
+
+  useEffect(() => {
+    const widget = document.getElementById("playnaija-telegram-login");
+    const username = window.__MANUS_CONFIG__?.telegramBotUsername;
+    if (!widget || !username) return;
+    window.onPlayNaijaTelegramAuth = payload => setTelegramProof(payload);
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.setAttribute("data-telegram-login", username);
+    script.setAttribute("data-size", "large");
+    script.setAttribute("data-userpic", "false");
+    script.setAttribute("data-request-access", "write");
+    script.setAttribute("data-onauth", "onPlayNaijaTelegramAuth(user)");
+    widget.replaceChildren(script);
+    return () => {
+      script.remove();
+      delete window.onPlayNaijaTelegramAuth;
+    };
+  }, []);
+
+  const ownerLogin = trpc.accounts.ownerLogin.useMutation({
+    onSuccess: async () => {
+      setOwnerPassword("");
+      toast.success("Owner identity verified.");
+      await auth.refetch();
+    },
+    onError: error => toast.error(errorMessage(error)),
+  });
+  const logout = trpc.accounts.logout.useMutation({
+    onSuccess: async () => {
+      await auth.refetch();
+      toast.success("Signed out.");
+    },
+    onError: error => toast.error(errorMessage(error)),
+  });
 
   const refreshCatalog = async () => {
     await Promise.all([
@@ -143,38 +190,41 @@ export default function Admin() {
       </div>
     );
   }
-  if (auth.isError) {
-    return (
-      <div className="admin-gate">
-        <ShieldAlert size={30} />
-        <h1>Admin sign-in unavailable</h1>
-        <p>We could not confirm your PlayNaija administrator session.</p>
-        <button className="button button-subtle" onClick={() => void auth.refetch()}>
-          <RefreshCw size={16} /> Try again
-        </button>
-        <Link href="/" className="admin-back"><ArrowLeft size={15} /> Storefront</Link>
-      </div>
-    );
-  }
   if (!auth.data) {
     return (
       <div className="admin-gate">
         <div className="admin-gate-mark"><LockKeyhole size={26} /></div>
         <div className="eyebrow muted-eyebrow">PLAYNAIJA CONTROL ROOM</div>
-        <h1>Administrator sign-in required</h1>
-        <p>Use the authorized PlayNaija Manus account. Customer Telegram sessions cannot access administration.</p>
-        <button
-          className="button button-lime"
-          onClick={() => {
-            try {
-              startLogin();
-            } catch {
-              toast.error("Administrator sign-in is not available right now.");
-            }
-          }}
-        >
-          <LogIn size={16} /> Sign in with Manus
-        </button>
+        <h1>Owner sign-in</h1>
+        <p>Verify the authorized Telegram account and owner password. Customer accounts cannot access this workspace.</p>
+        <div id="playnaija-telegram-login" aria-label="Telegram identity verification" />
+        {window.__MANUS_CONFIG__?.telegramBotUsername ? (
+          <p className="admin-form-note">{telegramProof ? `Telegram identity verified for ${telegramProof.username ? `@${telegramProof.username}` : telegramProof.first_name}.` : "Use Telegram's official sign-in button to prove account ownership."}</p>
+        ) : (
+          <p className="admin-form-note">Telegram sign-in is not configured yet. The owner must set the public bot username and register this website domain with BotFather.</p>
+        )}
+        <form className="admin-form" onSubmit={event => {
+          event.preventDefault();
+          if (!telegramProof) {
+            toast.error("Complete Telegram identity verification first.");
+            return;
+          }
+          ownerLogin.mutate({
+            telegramId: ownerTelegramId.trim(),
+            authData: telegramProof,
+            password: ownerPassword,
+          });
+        }}>
+          <label htmlFor="owner-telegram-id">Owner Telegram ID</label>
+          <input id="owner-telegram-id" inputMode="numeric" autoComplete="off" value={ownerTelegramId} onChange={event => setOwnerTelegramId(event.target.value)} required />
+          <label htmlFor="owner-password">Owner password</label>
+          <input id="owner-password" type="password" autoComplete="current-password" value={ownerPassword} onChange={event => setOwnerPassword(event.target.value)} required maxLength={256} />
+          <button className="button button-lime" type="submit" disabled={ownerLogin.isPending || !telegramProof || !ownerPassword}>
+            {ownerLogin.isPending ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}
+            {ownerLogin.isPending ? "Verifying…" : "Sign in as owner"}
+          </button>
+        </form>
+        {auth.isError && <p className="admin-form-note" role="status">{auth.error.message.includes("Owner sign-in") ? "" : "Owner session not active. Verify your Telegram identity and password to continue."}</p>}
         <Link href="/" className="admin-back"><ArrowLeft size={15} /> Back to store</Link>
       </div>
     );
@@ -271,6 +321,9 @@ export default function Admin() {
         </Link>
         <div className="admin-header-right">
           <span className="admin-identity"><BadgeCheck size={15} /> {auth.data.name || "Authorized administrator"}</span>
+          <button className="button button-subtle" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            <LogOut size={15} /> {logout.isPending ? "Signing out…" : "Sign out"}
+          </button>
           <Link href="/" className="admin-store-link"><ArrowLeft size={15} /> Storefront</Link>
         </div>
       </header>

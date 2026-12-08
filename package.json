@@ -10,6 +10,7 @@
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
+    "auth:hash-owner-password": "tsx scripts/hash-owner-password.ts",
     "telegram:configure": "tsx scripts/configure-telegram.ts",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate": "drizzle-kit migrate",
